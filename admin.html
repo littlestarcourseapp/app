@@ -351,7 +351,17 @@ async function saveClass(){
   if(!p.student_id){toast('Pilih murid dulu','err');return;}
   if(!p.tutor_id){toast('Pilih tentor dulu','err');return;}
   const df=document.getElementById('cDoc').files[0];
-  if(df){ try{ toast('Memproses foto…'); p.doc_url=await resizeImageToDataURL(df); }catch(e){ toast('Foto gagal diproses','err'); } }
+  if(df){
+    // foto dikompres lalu disimpan di Storage (bukan base64 di tabel) → hemat egress
+    try{
+      toast('Mengupload foto…');
+      const b64=await compressImage(df,1280,0.7);
+      const r=await API.uploadFile(b64,'doc_'+((df.name||'foto').replace(/\.[^.]+$/,''))+'.jpg');
+      const u=r&&(r.url||r.view);
+      if(!u) throw new Error('URL foto kosong');
+      p.doc_url=u;
+    }catch(e){ toast('Foto gagal diupload: '+(e.message||e),'err'); return; }
+  }
   else if(document.getElementById('cDocClear').checked){ p.doc_url=''; }
   const btn=document.querySelector('#mClass .btn-primary');
   saveClass._busy=true; if(btn){btn.disabled=true; btn.dataset.t=btn.textContent; btn.textContent='Menyimpan…';}

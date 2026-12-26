@@ -62,7 +62,15 @@
       <section class="view" id="view-dashboard">
         <div class="page-head">
           <div><h1 id="hi">Hello! 👋</h1><div class="sub" id="subHi">Ringkasan aktivitas kelas & deposit anak Anda.</div></div>
-          <input type="month" id="pMonth" class="btn btn-outline" style="font-weight:600" title="Pilih bulan" onchange="renderDash()">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:12px;background:var(--amber-soft);border:1px solid var(--line);border-radius:14px;padding:8px 16px">
+              <span style="font-size:24px">⭐</span>
+              <div><div style="font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--muted)">TOTAL POINTS <span id="ptYear"></span></div>
+                <div style="font-size:20px;font-weight:800;color:var(--orange);line-height:1.2" id="ptTotal">0</div>
+                <div class="hint" style="font-size:11px" id="ptHint"></div></div>
+            </div>
+            <input type="month" id="pMonth" class="btn btn-outline" style="font-weight:600" title="Pilih bulan" onchange="renderDash()">
+          </div>
         </div>
 
         <!-- deposit band -->
@@ -191,12 +199,22 @@ function setMe(s){
   renderDash();
 }
 
+// Total points: setiap 90 menit kelas = 1 point, akumulasi Januari–Desember, mulai 2027
+const POINT_START=2027, POINT_MIN=90;
+function renderPoints(allCls){
+  const today=todayStr(), year=Math.max(POINT_START,Number(today.slice(0,4)));
+  const mins=allCls.filter(c=>String(c.date).startsWith(year+'-') && String(c.date).slice(0,10)<=today).reduce((t,c)=>t+(Number(c.duration)||0),0);
+  document.getElementById('ptYear').textContent=year;
+  document.getElementById('ptTotal').textContent=fmtNum(Math.floor(mins/POINT_MIN))+' points';
+  document.getElementById('ptHint').textContent = today<year+'-01-01' ? `Mulai dihitung Januari ${year}` : `${POINT_MIN} menit = 1 point · total ${fmtNum(mins)} menit`;
+}
 async function renderDash(){
   const P_MONTH=(document.getElementById('pMonth').value)||todayStr().slice(0,7);
   const periodName=new Date(P_MONTH+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
   document.getElementById('subHi').textContent=`Aktivitas kelas & deposit ${ME.nama.split(' ')[0]} · ${periodName}.`;
   const allCls=await API.getClasses({student_id:ME.id});
   const cls=allCls.filter(c=>String(c.date).startsWith(P_MONTH)).sort((a,b)=>((a.date||'')+(a.start_time||'')).localeCompare((b.date||'')+(b.start_time||'')));
+  renderPoints(allCls);
   const pays=await API.getPayments({student_id:ME.id});
   // Satu bulan bisa dibayar dengan beberapa kali cicilan → gabungkan semua record bulan terpilih
   const monthPays=pays.filter(x=>x.month===P_MONTH);
@@ -224,7 +242,7 @@ async function renderDash(){
   const tb=document.getElementById('histBody');
   tb.innerHTML=cls.map((c,i)=>rowHist(i+1,c)).join('')||emptyRow(9);
   // summary cards (bulan terpilih)
-  const carryIn=pay?sumF('carry_in'):0;
+  const carryIn=pay?aggPays(payRows).carry_in:0;   // sisa bulan lalu dihitung sekali walau dicicil
   const total=meets*perMin+carryIn;
   const used=cls.reduce((a,c)=>a+(Number(c.duration)||0),0);
   const left=Math.max(0,total-used);

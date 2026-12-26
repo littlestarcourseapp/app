@@ -161,7 +161,7 @@
       <div class="field"><label>Topic / Material <span class="req">*</span> <span class="help" style="display:inline">(bisa Enter untuk baris baru)</span></label><textarea id="fTopic" placeholder="cth: *Math WS#1 hal 33-36&#10;*Science (Senses)"></textarea></div>
       <div class="field"><label>Catatan untuk Orang Tua</label><textarea id="fNote" placeholder="cth: Anton cukup aktif dan memahami materi dengan baik."></textarea></div>
       <div class="field"><label>Materi Belajar (PDF / JPG — bisa diunduh orang tua)</label>
-        <div class="dropzone" onclick="document.getElementById('fPdf').click()"><span class="zi">📎</span><div><b>Pilih file</b> atau drag &amp; drop<br><span class="help">PDF &amp; JPG · bisa pilih beberapa file sekaligus</span></div></div>
+        <div class="dropzone" onclick="document.getElementById('fPdf').click()"><span class="zi">📎</span><div><b>Pilih file</b> atau drag &amp; drop<br><span class="help">PDF &amp; JPG · bisa pilih beberapa file sekaligus · foto otomatis dikecilkan · PDF maks 5 MB</span></div></div>
         <input type="file" id="fPdf" accept="application/pdf,image/jpeg,image/jpg,image/png" multiple class="hide"><div class="help" id="fPdfName"></div></div>
       <div class="field"><label>Materi via Link <span class="help" style="display:inline">(YouTube / Google Drive / dll · satu link per baris)</span></label>
         <textarea id="fLinks" placeholder="https://youtu.be/xxxxxxxx&#10;https://drive.google.com/file/d/..."></textarea></div>
@@ -348,13 +348,15 @@ async function saveFill(){
   const base=document.getElementById('fReplace').checked?[]:CUR_MATS.filter(u=>!u.startsWith('data:'));
   const newFileUrls=[];
   if(files.length){
+    const tooBig=files.map(uploadSizeError).filter(Boolean);
+    if(tooBig.length){ toast(tooBig[0],'err'); return; }
     const btn0=document.querySelector('#mFill .btn-primary'); if(btn0){btn0.disabled=true;btn0.textContent='Mengupload…';}
     try{
       let n=0;
       for(const f of files){
         n++; toast(`Mengupload ${n}/${files.length}: ${f.name}…`);
-        const b64=await fileToBase64(f);
-        const r=await API.uploadFile(b64,f.name);
+        const {b64,name}=await prepareUpload(f);   // gambar otomatis dikompres
+        const r=await API.uploadFile(b64,name);
         const u=r&&(r.view||r.url);
         if(!u || !/^https?:\/\//i.test(u)) throw new Error('Upload tidak menghasilkan URL yang benar untuk '+f.name+'. Pastikan bucket Storage "materials" sudah dibuat & app.js terbaru terpasang.');
         newFileUrls.push(u);

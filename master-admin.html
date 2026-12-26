@@ -21,8 +21,22 @@
   .print-head .pt{font-size:19px;font-weight:800;color:var(--navy)}
   .print-head .pl{font-size:13px;color:#333;margin-top:3px}
   .print-head img{height:44px;border-radius:8px}
+  /* Laporan murid: centang pertemuan & gabungan akun */
+  .rep-g4{grid-template-columns:1.4fr 1fr 1fr 1fr;gap:16px}
+  .rep-g3{grid-template-columns:1.4fr 1fr 1fr;gap:16px}
+  .rep-sub{font-weight:800;color:var(--navy);font-size:15px;margin:16px 0 8px}
+  .rep-tick{display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
+  .rep-tick input{width:17px;height:17px;cursor:pointer}
+  tr.rep-off td:not(:first-child){opacity:.42}
+  .rep-acc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .rep-acc input{padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-weight:700;margin-left:6px;width:170px}
+  .rep-total td{font-weight:800;color:var(--purple);background:var(--purple-soft)}
+  @media(max-width:768px){.rep-g4,.rep-g3{grid-template-columns:1fr}}
   @media print{
     @page{margin:12mm}
+    .rep-g4{grid-template-columns:1.4fr 1fr 1fr 1fr!important}
+    .rep-g3{grid-template-columns:1.4fr 1fr 1fr!important}
+    .rep-sub{break-after:avoid} #view-report table.tbl .badge{padding:2px 5px;font-size:8.5px}
     body{background:#fff}
     .sidebar,.backdrop,.topbar,.foot-note{display:none!important}
     .main{display:block}
@@ -45,6 +59,7 @@
     #view-report table.tbl th:nth-child(7),#view-report table.tbl td:nth-child(7){width:20%}
     #view-report table.tbl th:nth-child(8),#view-report table.tbl td:nth-child(8){width:20%}
     #view-report table.tbl th:nth-child(9),#view-report table.tbl td:nth-child(9){width:14%}
+    #view-report table.rep-bill th:nth-child(n),#view-report table.rep-bill td:nth-child(n){width:20%}
     table.tbl .thumb,.docthumb{width:90px!important;height:auto!important;max-height:70px}
     .stat{break-inside:avoid}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -78,6 +93,7 @@
       <a data-view="laporan"><span class="ic">📊</span> Laporan Murid</a>
       <a data-view="laptentor"><span class="ic">📑</span> Laporan Tentor</a>
       <a data-view="data"><span class="ic">🗄️</span> Data Explorer</a>
+      <a data-view="materi"><span class="ic">🧹</span> Kelola Materi</a>
       <a data-view="payment"><span class="ic">💳</span> Payment Student</a>
       <a data-view="tpay"><span class="ic">🧑‍🏫</span> Payment Tentor</a>
       <a data-view="settings"><span class="ic">🔒</span> Ganti Password</a>
@@ -161,22 +177,25 @@
           </div>
         </div>
 
-        <!-- header cards -->
-        <div class="grid" style="grid-template-columns:1.4fr 1fr 1fr 1fr;gap:16px;margin-bottom:20px" id="repHeader"></div>
-
-        <button class="btn btn-outline btn-sm no-print" style="margin-bottom:16px" onclick="showView('search')">← Kembali ke Pencarian</button>
-
-        <!-- history -->
-        <div class="card">
-          <div class="card-pad" style="padding-bottom:0"><div class="card-title" id="rHist">📅 Riwayat Kelas</div></div>
-          <div class="table-wrap tw-full"><table class="tbl">
-            <thead><tr><th>No.</th><th>Tanggal</th><th>Tutor</th><th>Time</th><th>Durasi</th><th>Type</th><th>Topik / Material</th><th>Note</th><th>Doc</th></tr></thead>
-            <tbody id="rBody"></tbody>
-          </table></div>
+        <!-- alat: pilih pertemuan & gabung akun -->
+        <div class="card card-pad no-print" style="margin-bottom:16px;padding:14px 16px">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-outline btn-sm" onclick="showView('search')">← Kembali ke Pencarian</button>
+            <button class="btn btn-outline btn-sm" id="repPrevBtn" onclick="repShowPrev()">＋ Tampilkan bulan sebelumnya</button>
+            <button class="btn btn-outline btn-sm hide" id="repPrevHide" onclick="repHidePrev()">Sembunyikan bulan sebelumnya</button>
+            <select id="repJoin" onchange="repJoinAcc(this.value)" style="margin-left:auto;max-width:280px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit;font-weight:600"></select>
+          </div>
+          <div id="repAccList"></div>
         </div>
 
+        <!-- header cards -->
+        <div style="margin-bottom:20px" id="repHeader"></div>
+
+        <!-- history (satu tabel per akun) -->
+        <div id="rHistory"></div>
+
         <!-- fee summary -->
-        <div class="grid grid-4 mt-24" id="rSummary"></div>
+        <div class="mt-24" id="rSummary"></div>
       </section>
 
       <!-- ALL CLASSES -->
@@ -312,6 +331,29 @@
           <div class="hint" id="dataInfo" style="margin-top:8px"></div>
         </div>
         <div class="card"><div class="table-wrap"><table class="tbl" id="dataTable"><thead id="dataHead"></thead><tbody id="dataBody"></tbody></table></div></div>
+      </section>
+
+      <!-- KELOLA MATERI (hapus file per bulan) -->
+      <section class="view hide" id="view-materi">
+        <div class="page-head"><div><h1>Kelola Materi</h1><div class="sub">Hapus file materi lama per bulan supaya storage tidak penuh (batas gratis 1 GB)</div></div>
+          <button class="btn btn-outline btn-sm" onclick="loadMateri()">🔄 Muat ulang</button></div>
+        <div class="card card-pad" style="margin-bottom:16px">
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><b>Pemakaian storage materi</b><span id="mtUsage">—</span></div>
+          <div style="height:10px;background:var(--bg);border-radius:99px;overflow:hidden"><div id="mtBar" style="height:100%;width:0;background:var(--green2);transition:.3s"></div></div>
+          <div class="hint" style="margin-top:8px">💡 Saran: sisakan bulan ini &amp; bulan lalu, hapus bulan-bulan sebelumnya. File yang dihapus <b>tidak bisa dikembalikan</b>, dan link-nya otomatis hilang dari riwayat kelas. Tulisan absensi &amp; laporan tetap aman.<br>📷 Foto dokumentasi kelas juga tersimpan di sini (ditandai "Foto dok" saat klik Lihat file) — ikut terhapus kalau bulannya dihapus.</div>
+        </div>
+        <div class="card card-pad hide" id="mtMigrate" style="margin-bottom:16px;border:1.5px solid #ffd59e;background:#fff8ec">
+          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+            <div style="flex:1;min-width:240px"><b>📦 <span id="mtOldDocs">0</span> foto dokumentasi lama masih tersimpan di dalam tabel</b>
+              <div class="hint">Foto lama ini ikut terunduh setiap portal dibuka, jadi boros kuota egress. Pindahkan sekali saja ke Storage: foto tetap tampil sama di semua portal.</div></div>
+            <button class="btn btn-primary btn-sm" id="mtMigrateBtn" onclick="migrateDocs()">Pindahkan ke Storage</button>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap tw-full"><table class="tbl">
+          <thead><tr><th>Bulan Upload</th><th>Jumlah File</th><th>Total Ukuran</th><th></th></tr></thead>
+          <tbody id="mtBody"><tr><td colspan="4" class="muted" style="text-align:center;padding:20px">Memuat…</td></tr></tbody>
+        </table></div></div>
+        <div id="mtFiles" class="mt-16"></div>
       </section>
 
       <!-- PAYMENT TENTOR (komisi/bonus) -->
@@ -550,6 +592,72 @@ function renderM(v){
   if(v==='payment')     initPayment();
   if(v==='tpay')        initTentorPay();
   if(v==='data')        initData();
+  if(v==='materi')      loadMateri();
+}
+/* ===== KELOLA MATERI ===== */
+let MT_FILES=[];
+const mtMonth=f=>{const d=new Date(f.created_at);return isNaN(d)?'????-??':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
+const mtSize=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+const mtMonthName=m=>{const d=new Date(m+'-01');return isNaN(d)?m:d.toLocaleDateString('id-ID',{month:'long',year:'numeric'});};
+async function loadMateri(){
+  const tb=document.getElementById('mtBody');
+  tb.innerHTML='<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">Memuat…</td></tr>';
+  document.getElementById('mtFiles').innerHTML='';
+  API.listBase64Docs().then(r=>{
+    document.getElementById('mtOldDocs').textContent=r.length;
+    document.getElementById('mtMigrate').classList.toggle('hide',!r.length);
+  }).catch(()=>{});
+  try{ MT_FILES=await API.listMaterials(); }
+  catch(e){ tb.innerHTML=`<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--red)">${esc(e.message||String(e))}</td></tr>`; return; }
+  const total=MT_FILES.reduce((a,f)=>a+f.size,0), pct=Math.round(total/1073741824*100);
+  document.getElementById('mtUsage').textContent=`${mtSize(total)} / 1 GB (${pct}%) · ${MT_FILES.length} file`;
+  const bar=document.getElementById('mtBar'); bar.style.width=Math.min(100,pct)+'%';
+  bar.style.background=pct>=90?'var(--red)':pct>=70?'var(--orange)':'var(--green2)';
+  const g={}; MT_FILES.forEach(f=>{const m=mtMonth(f);(g[m]=g[m]||{n:0,s:0}).n++;g[m].s+=f.size;});
+  const months=Object.keys(g).sort();
+  tb.innerHTML=months.map(m=>`<tr><td><b>${mtMonthName(m)}</b></td><td>${g[m].n} file</td><td>${mtSize(g[m].s)}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="btn btn-outline btn-sm" onclick="showMateriFiles('${m}')">📂 Lihat file</button>
+    <button class="btn btn-sm" style="background:var(--red);color:#fff" onclick="deleteMateriMonth('${m}')">🗑️ Hapus bulan ini</button></td></tr>`).join('')
+    ||'<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">Belum ada file materi.</td></tr>';
+}
+function showMateriFiles(m){
+  const list=MT_FILES.filter(f=>mtMonth(f)===m);
+  const pub=`${(SUPABASE_URL||'').replace(/\/$/,'')}/storage/v1/object/public/materials/`;
+  document.getElementById('mtFiles').innerHTML=`<div class="card"><div class="card-pad" style="padding-bottom:0"><div class="card-title">📂 File ${mtMonthName(m)} (${list.length})</div></div>
+    <div class="table-wrap tw-full"><table class="tbl"><thead><tr><th>Nama File</th><th>Tanggal Upload</th><th>Ukuran</th><th></th></tr></thead><tbody>
+    ${list.map(f=>`<tr><td>${/_doc_/.test(f.name)?'<span class="badge" style="background:#fdecd2;color:#b26a00;margin-right:6px">📷 Foto dok</span>':''}<a href="${pub+encodeURIComponent(f.name)}" target="_blank" rel="noopener">${esc(f.name.replace(/^\d+_[a-z0-9]+_/,''))}</a></td>
+      <td>${prettyDate(String(f.created_at).slice(0,10))}</td><td>${mtSize(f.size)}</td>
+      <td style="text-align:right"><button class="btn btn-sm" style="background:var(--red);color:#fff" onclick="deleteMateriOne('${esc(f.name)}')">Hapus</button></td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  document.getElementById('mtFiles').scrollIntoView({behavior:'smooth'});
+}
+async function doDeleteMateri(names,label){
+  toast('Menghapus '+names.length+' file…');
+  try{ const r=await API.deleteMaterials(names); toast(`✅ ${r.deleted} file ${label} terhapus`,'ok'); }
+  catch(e){ toast(e.message||'Gagal menghapus','err'); }
+  loadMateri();
+}
+function deleteMateriMonth(m){
+  const list=MT_FILES.filter(f=>mtMonth(f)===m), s=list.reduce((a,f)=>a+f.size,0);
+  if(!list.length) return;
+  if(m===todayStr().slice(0,7) && !confirm('⚠️ Ini bulan BERJALAN — tentor & orang tua mungkin masih butuh materinya. Tetap lanjut?')) return;
+  const ans=prompt(`Hapus PERMANEN ${list.length} file materi bulan ${mtMonthName(m)} (${mtSize(s)})?\nFile tidak bisa dikembalikan.\n\nKetik HAPUS untuk konfirmasi:`);
+  if((ans||'').trim().toUpperCase()!=='HAPUS'){ toast('Dibatalkan'); return; }
+  doDeleteMateri(list.map(f=>f.name),'bulan '+mtMonthName(m));
+}
+async function migrateDocs(){
+  const n=document.getElementById('mtOldDocs').textContent;
+  if(!confirm(`Pindahkan ${n} foto dokumentasi lama ke Storage?\n\nFoto tidak hilang, hanya dipindah tempat penyimpanannya. Biarkan halaman ini terbuka sampai selesai.`)) return;
+  const btn=document.getElementById('mtMigrateBtn'); btn.disabled=true;
+  try{
+    const r=await API.migrateDocPhotos((i,t)=>{ btn.textContent=`Memindahkan ${i}/${t}…`; });
+    toast(`✅ ${r.moved} foto dipindahkan`+(r.failed?` · ${r.failed} gagal (klik lagi untuk coba ulang)`:''),r.failed?'err':'ok');
+  }catch(e){ toast('Gagal: '+(e.message||e),'err'); }
+  finally{ btn.disabled=false; btn.textContent='Pindahkan ke Storage'; loadMateri(); }
+}
+function deleteMateriOne(name){
+  if(!confirm('Hapus file ini secara permanen?\n'+name.replace(/^\d+_[a-z0-9]+_/,''))) return;
+  doDeleteMateri([name],'');
 }
 /* ===== DATA EXPLORER ===== */
 const DATA_DEFS={
@@ -706,9 +814,9 @@ function renderDepositPane(st,list){
       <div class="card-title" style="color:var(--green2)">🧾 DEPOSIT PAYMENT</div>
       <div class="grid grid-3">
         <div class="field"><label>Jumlah Meeting (Deposit)</label><input type="number" id="pdMeet" value="8" oninput="calcDeposit();updateDepositCarry()"></div>
-        <div class="field"><label>Periode (Bulan)</label><input type="month" id="pdMonth" value="${todayStr().slice(0,7)}" onchange="updateDepositCarry()"></div>
+        <div class="field"><label>Periode (Bulan)</label><input type="month" id="pdMonth" value="${todayStr().slice(0,7)}" onchange="suggestPrice();updateDepositCarry()"></div>
         <div class="field"><label>Tanggal Bayar</label><input type="date" id="pdDate" value="${todayStr()}"></div>
-        <div class="field"><label>Harga per Meet</label><input type="number" id="pdPrice" value="${st.fee_per_meeting||150000}" oninput="calcDeposit()"></div>
+        <div class="field"><label>Harga per Meet</label><input type="number" id="pdPrice" value="${st.fee_per_meeting||150000}" oninput="calcDeposit()"><div class="help" id="pdPriceHint"></div></div>
         <div class="field"><label>Durasi per Meet (menit)</label><input type="number" id="pdDur" value="${st.meeting_minutes||90}" oninput="updateDepositCarry()"></div>
         <div class="field"><label>Total Payment</label><div id="pdTotal" style="font-size:22px;font-weight:800;color:var(--green2);padding-top:4px">Rp 0</div></div>
       </div>
@@ -728,7 +836,7 @@ function renderDepositPane(st,list){
           || '<tr><td colspan="8" class="muted" style="text-align:center;padding:20px">Belum ada pembayaran.</td></tr>'}</tbody>
       </table></div>
     </div>`;
-  calcDeposit(); updateDepositCarry();
+  suggestPrice(); updateDepositCarry();
 }
 function calcDeposit(){
   const m=Number((document.getElementById('pdMeet')||{}).value)||0, pr=Number((document.getElementById('pdPrice')||{}).value)||0;
@@ -740,11 +848,20 @@ function prevLeftover(month){
   const [y,m]=month.split('-').map(Number);
   const pd=new Date(y,m-2,1);
   const pm=`${pd.getFullYear()}-${String(pd.getMonth()+1).padStart(2,'0')}`;
-  const pp=PAY_LIST.find(x=>ym(x.month)===pm);
+  const pp=aggPays(PAY_LIST.filter(x=>ym(x.month)===pm));   // termasuk cicilan
   if(!pp) return 0;
-  const avail=(Number(pp.meetings)||0)*(Number(pp.duration)||90)+(Number(pp.carry_in)||0);
+  const avail=pp.meetings*pp.duration+pp.carry_in;
   const used=PAY_CLASSES.filter(c=>String(c.date).startsWith(pm)).reduce((a,c)=>a+(Number(c.duration)||0),0);
   return Math.max(0,avail-used);
+}
+// Harga awal: fee baru dari "Deposit Next Month" bulan lalu (kalau penagihannya sudah disimpan), selain itu harga di data murid
+function suggestPrice(){
+  const st=STUDENTS.find(s=>s.id===PAY_SID)||{}, month=document.getElementById('pdMonth').value, hint=document.getElementById('pdPriceHint');
+  const prev=month?PAY_LIST.filter(x=>ym(x.month)===shiftMonth(month,-1)):[];
+  const a=prev.some(isBilled)?aggPays(prev):null, use=a&&a.next_meetings>0;
+  document.getElementById('pdPrice').value=use?a.next_price:(st.fee_per_meeting||150000);
+  hint.textContent=use?`Dari penagihan ${monName(shiftMonth(month,-1))} (Deposit Next Month)`:'';
+  calcDeposit();
 }
 function updateDepositCarry(){
   const band=document.getElementById('pdCarryBand'); if(!band) return;
@@ -771,7 +888,9 @@ async function delPayment(id){
   try{ await API.deletePayment(id); toast('Terhapus','ok'); renderPayment(PAY_SID); }catch(e){ toast('Gagal: '+(e.message||e),'err'); }
 }
 function renderBillingPane(st,list){
-  const opts=list.map(p=>{const k=ym(p.month);const lbl=k?new Date(k+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'}):'(periode belum jelas)';return `<option value="${p.id}">${lbl}</option>`;}).join('');
+  // satu baris per bulan (cicilan digabung)
+  const seen=new Set(), months=list.filter(p=>{const k=ym(p.month)||p.id; return !seen.has(k)&&seen.add(k);});
+  const opts=months.map(p=>{const k=ym(p.month);const lbl=k?new Date(k+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'}):'(periode belum jelas)';return `<option value="${p.id}">${lbl}</option>`;}).join('');
   document.getElementById('payBilling').innerHTML=`
     <div class="card card-pad no-print" style="margin-bottom:16px">
       <label style="font-weight:700;font-size:12.5px">Pilih Periode Penagihan</label>
@@ -782,17 +901,19 @@ function renderBillingPane(st,list){
   else document.getElementById('blContent').innerHTML='<div class="card card-pad muted" style="text-align:center">Belum ada data deposit. Isi di tab Deposit Payment dulu.</div>';
 }
 function curPay(){ return PAY_LIST.find(x=>x.id===(document.getElementById('blSel')||{}).value)||PAY_LIST[0]; }
+// Semua pembayaran di bulan yang sama dengan p (cicilan) + gabungannya
+function billRows(p){ const k=ym(p.month); return k?PAY_LIST.filter(x=>ym(x.month)===k):[p]; }
 function loadBilling(){
   const st=STUDENTS.find(s=>s.id===PAY_SID), p=curPay(); if(!p)return;
-  const dur=Number(p.duration)||90, price=Number(p.price_per_meet)||0;
+  const A=aggPays(billRows(p)), dur=A.duration, price=A.price_per_meet;
   // auto extra minutes: pemakaian melebihi deposit (deposit + carry-over bulan lalu)
-  const carryIn=Number(p.carry_in)||0;
+  const carryIn=A.carry_in;
   const pMon=ym(p.month);
   const monthMin=PAY_CLASSES.filter(c=>String(c.date).startsWith(pMon)).reduce((a,c)=>a+(Number(c.duration)||0),0);
-  const depositMin=(Number(p.meetings)||0)*dur + carryIn;
+  const depositMin=A.meetings*dur + carryIn;
   const autoExtra=Math.max(0,monthMin-depositMin);
-  BILL={monthMin,dur,meets:(Number(p.meetings)||0)};
-  const extraVal=(Number(p.extra_minutes)>0)?Number(p.extra_minutes):autoExtra;
+  BILL={monthMin,dur,meets:A.meetings};
+  const extraVal=A.extra_minutes>0?A.extra_minutes:autoExtra;
   document.getElementById('blContent').innerHTML=`
     <div class="card card-pad" style="margin-bottom:16px;display:flex;gap:28px;flex-wrap:wrap">
       <div><div class="lbl muted">Murid</div><b>${st.nama}</b></div>
@@ -803,17 +924,21 @@ function loadBilling(){
       <div><div class="lbl muted">Terpakai bulan ini</div><b id="blUsed">${monthMin} / ${depositMin} menit</b></div>
     </div>
     <div class="grid grid-4" style="margin-bottom:16px">
-      <div class="stat tint-green"><div class="lbl">TOTAL PAYMENT BULAN INI</div><div class="val">${fmtRp(p.deposit_total)}</div><div class="hint">meeting yang sudah dijalankan</div></div>
+      <div class="stat tint-green"><div class="lbl">TOTAL PAYMENT BULAN INI</div><div class="val">${fmtRp(A.deposit_total)}</div><div class="hint">meeting yang sudah dijalankan</div></div>
       <div class="stat tint-blue"><div class="lbl">TAMBAHAN SESI (LEBIH DURASI)</div>
         <input type="number" id="blExtra" value="${extraVal}" oninput="calcBilling()" placeholder="menit tambahan" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:9px;margin:6px 0">
         <div class="hint" id="blExtraHint">🔄 Otomatis: <b>${autoExtra} mnt</b> lebih dari deposit${carryIn?` + carry ${carryIn}`:''} (bisa diedit)</div>
         <div class="hint">Additional Fee 1</div><div style="font-weight:800;color:var(--blue);font-size:16px" id="blFee1">Rp 0</div>
         <div class="hint" id="blFee1Calc"></div></div>
       <div class="stat tint-amber"><div class="lbl">ADDITIONAL FEE 2 (MANUAL)</div>
-        <input type="number" id="blFee2" value="${p.add_fee2||0}" oninput="calcBilling()" placeholder="nominal" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:9px;margin:6px 0">
-        <textarea id="blFee2Note" placeholder="Keterangan" style="width:100%;min-height:42px;padding:8px;border:1.5px solid var(--line);border-radius:9px">${esc(p.add_fee2_note||'')}</textarea></div>
+        <input type="number" id="blFee2" value="${A.add_fee2}" oninput="calcBilling()" placeholder="nominal" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:9px;margin:6px 0">
+        <textarea id="blFee2Note" placeholder="Keterangan" style="width:100%;min-height:42px;padding:8px;border:1.5px solid var(--line);border-radius:9px">${esc(A.add_fee2_note)}</textarea></div>
       <div class="stat tint-purple"><div class="lbl">DEPOSIT NEXT MONTH</div>
-        <input type="number" id="blNext" value="${p.next_meetings||p.meetings||8}" oninput="calcBilling()" placeholder="meetings" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:9px;margin:6px 0">
+        <label class="hint" for="blNext">Berapa kali meeting</label>
+        <input type="number" id="blNext" min="0" value="${A.next_known?A.next_meetings:(A.meetings||8)}" oninput="calcBilling()" placeholder="meetings" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:9px;margin:4px 0 8px">
+        <label class="hint" for="blNextPrice">Fee per meeting (Rp)</label>
+        <input type="number" id="blNextPrice" min="0" value="${A.next_price}" oninput="calcBilling()" placeholder="fee per meeting" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:9px;margin:4px 0 8px">
+        <div class="hint" id="blNextNote"></div>
         <div class="hint">Total Deposit</div><div style="font-weight:800;color:var(--purple);font-size:16px" id="blNextDep">Rp 0</div></div>
     </div>
     <div class="card card-pad" style="background:var(--purple-soft)">
@@ -830,12 +955,14 @@ function loadBilling(){
 }
 function calcBilling(){
   const p=curPay(); if(!p)return;
-  const dur=Number(p.duration)||90, price=Number(p.price_per_meet)||0;
+  const A=aggPays(billRows(p)), dur=A.duration, price=A.price_per_meet;
   const extra=Number(document.getElementById('blExtra').value)||0;
   const fee1=Math.round(price/dur*extra);
   const fee2=Number(document.getElementById('blFee2').value)||0;
   const nextMeet=Number(document.getElementById('blNext').value)||0;
-  const nextDep=nextMeet*price, grand=fee1+fee2+nextDep;
+  const nextPrice=Number(document.getElementById('blNextPrice').value)||0;
+  const nextDep=nextMeet*nextPrice, grand=fee1+fee2+nextDep;
+  document.getElementById('blNextNote').textContent=`${nextMeet} × ${fmtRp(nextPrice)}`+(nextPrice!==price?` · fee bulan ini ${fmtRp(price)}`:'');
   document.getElementById('blFee1').textContent=fmtRp(fee1);
   document.getElementById('blFee1Calc').textContent=`(${fmtRp(price)}/${dur} mnt) × ${extra} mnt`;
   document.getElementById('blNextDep').textContent=fmtRp(nextDep);
@@ -855,15 +982,19 @@ function recalcCarry(){
 }
 async function saveBilling(id){
   const p=PAY_LIST.find(x=>x.id===id); if(!p)return;
-  const dur=Number(p.duration)||90, price=Number(p.price_per_meet)||0;
-  const carry=Number((document.getElementById('blCarry')||{}).value)||0;
-  const extra=Number(document.getElementById('blExtra').value)||0;
-  const fee1=Math.round(price/dur*extra);
-  const fee2=Number(document.getElementById('blFee2').value)||0, note=document.getElementById('blFee2Note').value;
-  const nextMeet=Number(document.getElementById('blNext').value)||0, nextDep=nextMeet*price;
-  const upd={...p,carry_in:carry,extra_minutes:extra,add_fee1:fee1,add_fee2:fee2,add_fee2_note:note,next_meetings:nextMeet,next_deposit:nextDep,grand_total:fee1+fee2+nextDep};
-  try{ await API.savePayment(upd); toast('Penagihan tersimpan','ok'); PAY_LIST=await API.getPayments({student_id:PAY_SID}); loadBilling(); }
-  catch(e){ toast('Gagal: '+(e.message||e),'err'); }
+  const rows=billRows(p), A=aggPays(rows);
+  const num=k=>Number((document.getElementById(k)||{}).value)||0;
+  const extra=num('blExtra'), fee1=Math.round(A.price_per_meet/A.duration*extra), fee2=num('blFee2');
+  const nextMeet=num('blNext'), nextPrice=num('blNextPrice'), nextDep=nextMeet*nextPrice;
+  if(nextMeet>0 && !nextPrice){ toast('Isi fee per meeting untuk deposit bulan depan','err'); return; }
+  const upd={...p,carry_in:num('blCarry'),extra_minutes:extra,add_fee1:fee1,add_fee2:fee2,add_fee2_note:document.getElementById('blFee2Note').value,next_meetings:nextMeet,next_deposit:nextDep,grand_total:fee1+fee2+nextDep};
+  try{
+    await API.savePayment(upd);
+    // penagihan disimpan di satu record; cicilan lain di bulan itu dikosongkan agar tidak terhitung dobel
+    for(const o of rows.filter(r=>r.id!==p.id))
+      await API.savePayment({...o,carry_in:0,extra_minutes:0,add_fee1:0,add_fee2:0,add_fee2_note:'',next_meetings:0,next_deposit:0,grand_total:0});
+    toast('Penagihan tersimpan','ok'); PAY_LIST=await API.getPayments({student_id:PAY_SID}); loadBilling();
+  }catch(e){ toast('Gagal: '+(e.message||e),'err'); }
 }
 /* ============== end PAYMENT MODULE ============== */
 async function renderAllClasses(){
@@ -1158,63 +1289,166 @@ async function renderCombined(q){
     || '<div class="text-muted" style="padding:8px">Tidak ada hasil.</div>';
 }
 
-/* ---- STUDENT REPORT ---- */
+/* ---- STUDENT REPORT ----
+   REP.acc  : akun yang dilaporkan (1 = biasa, >1 = gabungan, mis. Maths + English)
+   REP.sel  : id kelas yang dicentang → hanya ini yang dicetak & dihitung
+   REP.back : berapa bulan ke belakang yang ikut ditampilkan */
+let REP={acc:[],sel:new Set(),back:0}, REP_TOKEN=0;
+const monName=m=>new Date(m+'-01T00:00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+function shiftMonth(m,n){ const [y,mo]=m.split('-').map(Number), d=new Date(y,mo-1+n,1); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}`; }
+async function loadRepAcc(stu){
+  const [cls,pays]=await Promise.all([API.getClasses({student_id:stu.id}),API.getPayments({student_id:stu.id})]);
+  cls.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.start_time||'').localeCompare(String(b.start_time||'')));
+  return {stu,cls,pays,label:''};
+}
+// Nama subject bawaan: subject tentor yang paling sering mengajar akun ini
+function guessSubject(a){
+  const n={}; a.cls.forEach(c=>{const s=((TUTORS.find(t=>t.id===c.tutor_id)||{}).subject||'').trim(); if(s) n[s]=(n[s]||0)+1;});
+  return Object.keys(n).sort((x,y)=>n[y]-n[x])[0]||a.stu.nama;
+}
+const repTickMonth=a=>a.cls.filter(c=>String(c.date).startsWith(REP_MONTH)).forEach(c=>REP.sel.add(c.id));
 async function openReport(id, month){
   CUR=STUDENTS.find(s=>s.id===id); if(!CUR)return;
   REP_MONTH = month || REP_MONTH || todayStr().slice(0,7);
+  const token=++REP_TOKEN;
+  // ganti bulan pada murid yang sama → akun gabungan tetap dipakai
+  const keep=(REP.acc[0]&&REP.acc[0].stu.id===id)?REP.acc.slice(1).map(a=>({stu:a.stu,label:a.label})):[];
+  const keepLabel=keep.length?REP.acc[0].label:'';
   showView('report');
-  const sel=document.getElementById('repMonthSel'); if(sel) sel.value=REP_MONTH;
-  const periodName=new Date(REP_MONTH+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  document.getElementById('repMonthSel').value=REP_MONTH;
   document.getElementById('crumb').textContent=CUR.nama;
-  document.getElementById('rHist').textContent=`📅 Riwayat Kelas ${CUR.nama.split(' ')[0]} · ${periodName}`;
-  document.getElementById('phName').textContent=CUR.nama;
-  document.getElementById('phPeriod').textContent=periodName;
-  const allCls=await API.getClasses({student_id:id});
-  const cls=allCls.filter(c=>String(c.date).startsWith(REP_MONTH))
-    .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.start_time||'').localeCompare(String(b.start_time||'')));
-  // deposit & billing now come from the Payment tab
-  const pays=await API.getPayments({student_id:id});
-  const pay=pays.find(x=>x.month===REP_MONTH)||pays[0]||null;
-  const perMin=pay?Number(pay.duration)||90:(CUR.meeting_minutes||90);
-  const meets=pay?Number(pay.meetings)||0:(CUR.deposit_meetings||0);
-  const perMeet=pay?Number(pay.price_per_meet)||0:(CUR.fee_per_meeting||0);
-  const base=pay?Number(pay.deposit_total)||perMeet*meets:perMeet*meets;
-  const carryIn=pay?Number(pay.carry_in)||0:0;
-  const total=meets*perMin+carryIn, used=cls.reduce((a,c)=>a+(+c.duration||0),0), left=Math.max(0,total-used);
-  const extraMin=Math.max(0,used-total);                                   // otomatis, sinkron dengan portal ortu
-  const addFee1=(perMin&&extraMin)?Math.round((perMeet/perMin)*extraMin):0;
-  const addFee2=pay?Number(pay.add_fee2)||0:0;
-  const addFee2Note=pay?pay.add_fee2_note||'':'';
-  const nextDep=pay?Number(pay.next_deposit)||0:0;
-  const grandBill=addFee1+addFee2+nextDep;
-  const hasPay=!!pay;
-  // header cards
-  document.getElementById('repHeader').innerHTML=`
-    <div class="card card-pad" style="display:flex;gap:16px;align-items:center">
+  document.getElementById('repHeader').innerHTML='';
+  document.getElementById('rSummary').innerHTML='';
+  document.getElementById('rHistory').innerHTML='<div class="card card-pad muted" style="text-align:center">Memuat…</div>';
+  let acc;
+  try{ acc=await Promise.all([loadRepAcc(CUR),...keep.map(k=>loadRepAcc(k.stu).then(a=>({...a,label:k.label})))]); }
+  catch(e){ if(token===REP_TOKEN){ REP={acc:[],sel:new Set(),back:0}; document.getElementById('rHistory').innerHTML='<div class="card card-pad" style="text-align:center;color:var(--red)">Gagal memuat laporan — coba lagi.</div>'; } return; }
+  if(token!==REP_TOKEN) return;
+  acc[0].label=keepLabel;
+  REP={acc,sel:new Set(),back:0};
+  acc.forEach(repTickMonth);
+  renderReport();
+}
+/* ---- Centang pertemuan ---- */
+function repToggle(id,on){ if(on) REP.sel.add(id); else REP.sel.delete(id); renderReport(); }
+function repVisible(a){ const from=shiftMonth(REP_MONTH,-REP.back); return a.cls.filter(c=>{const m=String(c.date).slice(0,7); return m>=from && m<=REP_MONTH;}); }
+function repToggleAll(i,on){ repVisible(REP.acc[i]).forEach(c=>on?REP.sel.add(c.id):REP.sel.delete(c.id)); renderReport(); }
+function repShowPrev(){ REP.back++; renderReport(); }
+function repHidePrev(){
+  REP.back=0;
+  REP.acc.forEach(a=>a.cls.forEach(c=>{ if(!String(c.date).startsWith(REP_MONTH)) REP.sel.delete(c.id); }));
+  renderReport();
+}
+/* ---- Gabung akun ---- */
+function fillJoinSelect(){
+  const used=new Set(REP.acc.map(a=>a.stu.id)), first=s=>String(s.nama||'').trim().split(/\s+/)[0].toLowerCase(), wa=s=>String(s.wa_ortu||'').replace(/\D/g,'').replace(/^0/,'62');
+  const rest=STUDENTS.filter(s=>!used.has(s.id));
+  const like=rest.filter(s=>first(s)===first(CUR)||(wa(s)&&wa(s)===wa(CUR)));
+  const opt=s=>`<option value="${s.id}">${esc(s.nama)}</option>`;
+  document.getElementById('repJoin').innerHTML='<option value="">🔗 Gabung akun lain…</option>'
+    +(like.length?`<optgroup label="Kemungkinan anak yang sama">${like.map(opt).join('')}</optgroup>`:'')
+    +`<optgroup label="Murid lain">${rest.filter(s=>!like.includes(s)).map(opt).join('')}</optgroup>`;
+}
+async function repJoinAcc(id){
+  const stu=STUDENTS.find(s=>s.id===id); if(!stu||!REP.acc.length) return;
+  const token=REP_TOKEN;
+  document.getElementById('repJoin').disabled=true;
+  try{
+    const a=await loadRepAcc(stu);
+    if(token===REP_TOKEN && !REP.acc.some(x=>x.stu.id===id)){ REP.acc.push(a); repTickMonth(a); renderReport(); }
+  }catch(e){ toast('Gagal memuat akun — coba lagi','err'); }
+  finally{ const s=document.getElementById('repJoin'); s.disabled=false; s.value=''; }
+}
+function repUnjoin(i){ REP.acc[i].cls.forEach(c=>REP.sel.delete(c.id)); REP.acc.splice(i,1); renderReport(); }
+function repSetLabel(i,v){ REP.acc[i].label=v.trim(); renderReport(); }
+/* ---- Hitungan per akun: hanya kelas yang dicentang ---- */
+function calcRep(a){
+  const inMonth=a.pays.filter(x=>ym(x.month)===REP_MONTH);
+  const pay=aggPays(inMonth.length?inMonth:a.pays.filter(x=>x.month===a.pays[0].month));
+  const s=a.stu, picked=a.cls.filter(c=>REP.sel.has(c.id));
+  const perMin=pay?pay.duration:(Number(s.meeting_minutes)||90);
+  const meets=pay?pay.meetings:(Number(s.deposit_meetings)||0);
+  const perMeet=pay?pay.price_per_meet:(Number(s.fee_per_meeting)||0);
+  const base=pay?pay.deposit_total:perMeet*meets, carryIn=pay?pay.carry_in:0;
+  const total=meets*perMin+carryIn, used=picked.reduce((t,c)=>t+(+c.duration||0),0), left=Math.max(0,total-used), extraMin=Math.max(0,used-total);
+  const addFee1=Math.round(perMeet/perMin*extraMin), addFee2=pay?pay.add_fee2:0, nextDep=pay?pay.next_deposit:0;
+  return {a,picked,pay,otherMonth:pay&&!inMonth.length?ym(pay.month):'',perMin,meets,perMeet,base,carryIn,total,used,left,extraMin,
+    addFee1,addFee2,addFee2Note:pay?pay.add_fee2_note:'',nextMeets:pay?pay.next_meetings:0,nextPrice:pay?pay.next_price:0,nextDep,grand:addFee1+addFee2+nextDep};
+}
+function repStats(x){
+  return `<div class="stat tint-green"><div class="lbl">💳 TOTAL DEPOSIT PAYMENT</div><div class="val" style="font-size:18px">${x.pay?`LUNAS ${x.meets}× MEETING`:'⏳ BELUM LUNAS'}</div><div class="hint">${x.pay?`Per meet: ${fmtRp(x.perMeet)} · ${x.meets}×${x.perMin}${x.carryIn?` + carry ${fmtNum(x.carryIn)}`:''} = ${fmtNum(x.total)} menit<br>Deposit dibayar: <b class="text-green">${fmtRp(x.base)}</b><br>${x.pay.pay_dates.map(prettyDate).join(', ')}`:'Input di tab Payment dulu'}</div>${x.otherMonth?`<div class="hint no-print" style="color:var(--red)">⚠️ Belum ada deposit ${monName(REP_MONTH)}. Yang dipakai: deposit ${monName(x.otherMonth)}.</div>`:''}</div>
+    <div class="stat tint-blue"><div class="lbl">⏱️ TOTAL USED</div><div class="val">${Math.round(x.used/x.perMin)} <span style="font-size:13px">meetings</span></div><div class="hint">${fmtNum(x.used)} menit</div></div>
+    <div class="stat tint-amber"><div class="lbl">📚 REMAINING</div><div class="val">${Math.floor(x.left/x.perMin)} <span style="font-size:13px">sesi</span></div><div class="hint">${fmtNum(x.left)} menit</div></div>`;
+}
+function repTable(x,i,multi){
+  const rows=repVisible(x.a); let n=0, last='';
+  const body=rows.map((c,k)=>{
+    const on=REP.sel.has(c.id), m=String(c.date).slice(0,7); if(on) n++;
+    const head=(REP.back && m!==last)?`<tr class="no-print"><td colspan="9" style="background:var(--bg);font-weight:700;padding:8px 14px">${monName(m)}</td></tr>`:''; last=m;
+    return head+`<tr class="${on?'':'no-print rep-off'}">
+      <td><label class="no-print rep-tick"><input type="checkbox" ${on?'checked':''} onchange="repToggle('${c.id}',this.checked)"> ${k+1}</label><span class="print-only">${n}</span></td>
+      <td>${prettyDate(c.date)}<br><span class="muted">(${dayName(c.date)})</span></td>
+      <td>${tName(c.tutor_id)}</td><td>${timeRange(c.start_time,c.end_time)}</td><td>${c.duration||'-'} min</td>
+      <td>${c.type==='online'?'<span class="badge badge-online">ONLINE</span>':'<span class="badge badge-onsite">ONSITE</span>'}</td>
+      <td>${multiline(c.topic)}</td><td>${multiline(c.note)}</td>
+      <td>${docCell(c.doc_url)}</td></tr>`;}).join('')
+    ||`<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Belum ada kelas pada ${monName(REP_MONTH)}.</td></tr>`;
+  const all=rows.length>0 && rows.every(c=>REP.sel.has(c.id));
+  return `<div class="card" style="margin-bottom:16px">
+    <div class="card-pad" style="padding-bottom:0"><div class="card-title">📅 Riwayat Kelas ${multi?esc(x.label):esc(x.a.stu.nama.split(' ')[0])} · ${repPeriod([x])}</div>
+      <div class="hint no-print" style="margin-bottom:8px">${x.picked.length} pertemuan dicentang. Hanya yang dicentang yang dicetak dan dihitung.</div></div>
+    <div class="table-wrap tw-full"><table class="tbl">
+      <thead><tr><th><label class="no-print rep-tick" title="Centang / hapus semua"><input type="checkbox" ${all?'checked':''} onchange="repToggleAll(${i},this.checked)"> No.</label><span class="print-only">No.</span></th><th>Tanggal</th><th>Tutor</th><th>Time</th><th>Durasi</th><th>Type</th><th>Topik / Material</th><th>Note</th><th>Doc</th></tr></thead>
+      <tbody>${body}</tbody></table></div></div>`;
+}
+// "Desember 2026", atau "November 2026 – Desember 2026" bila ada pertemuan bulan sebelumnya yang dicentang
+function repPeriod(X){
+  const first=X.flatMap(x=>x.picked.map(c=>String(c.date).slice(0,7))).concat(REP_MONTH).sort()[0];
+  return first===REP_MONTH?monName(REP_MONTH):`${monName(first)} – ${monName(REP_MONTH)}`;
+}
+function renderReport(){
+  if(!REP.acc.length) return;
+  const multi=REP.acc.length>1, X=REP.acc.map(calcRep);
+  X.forEach(x=>{ x.label=x.a.label||guessSubject(x.a); });
+  // dua akun dengan subject bawaan sama → pakai nama akun supaya bisa dibedakan
+  X.forEach(x=>{ x.dup=!x.a.label && X.some(y=>y!==x&&y.label===x.label); });
+  X.forEach(x=>{ if(x.dup) x.label=x.a.stu.nama; });
+  const period=repPeriod(X), sum=f=>X.reduce((t,x)=>t+x[f],0), T={addFee1:sum('addFee1'),addFee2:sum('addFee2'),nextDep:sum('nextDep'),grand:sum('grand')};
+  document.getElementById('phName').textContent=[...new Set(X.map(x=>x.a.stu.nama))].join(' & ');
+  document.getElementById('phPeriod').textContent=period;
+  // alat bantu (tidak ikut tercetak)
+  document.getElementById('repPrevBtn').textContent=`＋ Tampilkan ${monName(shiftMonth(REP_MONTH,-REP.back-1))}`;
+  document.getElementById('repPrevHide').classList.toggle('hide',!REP.back);
+  fillJoinSelect();
+  document.getElementById('repAccList').innerHTML=multi?X.map((x,i)=>`<div class="rep-acc"><b>${esc(x.a.stu.nama)}</b>
+      <label class="hint">Subject <input value="${esc(x.label).replace(/"/g,'&quot;')}" onchange="repSetLabel(${i},this.value)"></label>
+      ${i?`<button class="btn btn-outline btn-sm" onclick="repUnjoin(${i})">Lepas</button>`:''}</div>`).join(''):'';
+  // kartu atas
+  const s=CUR, idCard=`<div class="card card-pad" style="display:flex;gap:16px;align-items:center">
       <div class="avatar-lg">🧑‍🎓</div>
-      <div><div style="font-size:20px;font-weight:800;color:var(--navy)">${CUR.nama} <span class="badge badge-active">Active</span></div>
-        <div class="hint">Grade ${CUR.grade||'-'} · School: ${CUR.school||'-'}</div>
-        <div class="hint no-print">Date of Birth: ${CUR.dob?prettyDate(CUR.dob):'-'}</div>
-        <div class="hint no-print">Address: ${CUR.address||'-'}</div>
-        <div class="hint no-print">Parent: ${CUR.parent_name||'-'} (${CUR.wa_ortu||'-'})</div></div></div>
-    <div class="stat tint-green"><div class="lbl">💳 TOTAL DEPOSIT PAYMENT</div><div class="val" style="font-size:18px">${hasPay?`LUNAS ${meets}× MEETING`:'⏳ BELUM LUNAS'}</div><div class="hint">${hasPay?`Per meet: ${fmtRp(perMeet)} · ${meets}×${perMin}${carryIn?` + carry ${fmtNum(carryIn)}`:''} = ${fmtNum(total)} menit<br>Deposit dibayar: <b class="text-green">${fmtRp(base)}</b><br>${prettyDate(pay.pay_date)}`:'Input di tab Payment dulu'}</div></div>
-    <div class="stat tint-blue"><div class="lbl">⏱️ TOTAL USED</div><div class="val">${Math.round(used/perMin)} <span style="font-size:13px">meetings</span></div><div class="hint">${fmtNum(used)} menit</div></div>
-    <div class="stat tint-amber"><div class="lbl">📚 REMAINING</div><div class="val">${Math.floor(left/perMin)} <span style="font-size:13px">sesi</span></div><div class="hint">${fmtNum(left)} menit</div></div>`;
-  // history
-  document.getElementById('rBody').innerHTML=cls.map((c,i)=>`<tr>
-    <td>${i+1}</td><td>${prettyDate(c.date)}<br><span class="muted">(${dayName(c.date)})</span></td>
-    <td>${tName(c.tutor_id)}</td><td>${timeRange(c.start_time,c.end_time)}</td><td>${c.duration||'-'} min</td>
-    <td>${c.type==='online'?'<span class="badge badge-online">ONLINE</span>':'<span class="badge badge-onsite">ONSITE</span>'}</td>
-    <td>${multiline(c.topic)}</td><td>${multiline(c.note)}</td>
-    <td>${docCell(c.doc_url)}</td></tr>`).join('')
-    ||`<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Belum ada kelas pada ${periodName}.</td></tr>`;
-  // billing summary (from Payment tab)
-  document.getElementById('rSummary').innerHTML=`
-    <div class="stat tint-blue"><div class="lbl">ADDITIONAL FEE 1 (Sesi Tambahan)</div><div class="val">${fmtRp(addFee1)}</div><div class="hint">${fmtNum(extraMin)} menit tambahan</div></div>
-    <div class="stat tint-amber"><div class="lbl">ADDITIONAL FEE 2 (Manual)</div><div class="val">${fmtRp(addFee2)}</div><div class="hint">${addFee2Note?esc(addFee2Note):'-'}</div></div>
-    <div class="stat tint-green"><div class="lbl">DEPOSIT BULAN DEPAN</div><div class="val">${fmtRp(nextDep)}</div><div class="hint">${pay?(Number(pay.next_meetings)||0):0}× meeting</div></div>
-    <div class="stat tint-purple"><div class="lbl">TOTAL YANG HARUS DIBAYAR</div><div class="val">${fmtRp(grandBill)}</div><div class="hint">Fee1 + Fee2 + Deposit depan</div></div>`;
-  buildWa(cls,{periodName,perMin,perMeet,meets,base,used,extraMin,addFee1,addFee2,addFee2Note,nextDep,grandBill,pay});
+      <div><div style="font-size:20px;font-weight:800;color:var(--navy)">${s.nama} <span class="badge badge-active">Active</span></div>
+        <div class="hint">Grade ${s.grade||'-'} · School: ${s.school||'-'}</div>
+        ${multi?`<div class="hint">Subject: <b>${X.map(x=>esc(x.label)).join(' & ')}</b></div>`:''}
+        <div class="hint no-print">Date of Birth: ${s.dob?prettyDate(s.dob):'-'}</div>
+        <div class="hint no-print">Address: ${s.address||'-'}</div>
+        <div class="hint no-print">Parent: ${s.parent_name||'-'} (${s.wa_ortu||'-'})</div></div></div>`;
+  document.getElementById('repHeader').innerHTML=multi
+    ? idCard+X.map(x=>`<div class="rep-sub">${esc(x.label)}</div><div class="grid rep-g3">${repStats(x)}</div>`).join('')
+    : `<div class="grid rep-g4">${idCard}${repStats(X[0])}</div>`;
+  document.getElementById('rHistory').innerHTML=X.map((x,i)=>repTable(x,i,multi)).join('');
+  // ringkasan tagihan
+  const next=x=>`${x.nextMeets}× meeting${x.nextMeets?` @ ${fmtRp(x.nextPrice)}`:''}`, x0=X[0];
+  document.getElementById('rSummary').innerHTML=multi
+    ? `<div class="card" style="break-inside:avoid"><div class="card-pad" style="padding-bottom:0"><div class="card-title">🧾 Ringkasan Tagihan Gabungan</div></div>
+      <div class="table-wrap tw-full"><table class="tbl rep-bill"><thead><tr><th>Subject</th><th>Additional Fee 1<br>(Sesi Tambahan)</th><th>Additional Fee 2<br>(Manual)</th><th>Deposit Bulan Depan</th><th>Total</th></tr></thead><tbody>
+      ${X.map(x=>`<tr><td><b>${esc(x.label)}</b></td><td>${fmtRp(x.addFee1)}<br><span class="muted">${fmtNum(x.extraMin)} menit tambahan</span></td><td>${fmtRp(x.addFee2)}${x.addFee2Note?`<br><span class="muted">${esc(x.addFee2Note)}</span>`:''}</td><td>${fmtRp(x.nextDep)}<br><span class="muted">${next(x)}</span></td><td><b>${fmtRp(x.grand)}</b></td></tr>`).join('')}
+      <tr class="rep-total"><td>TOTAL YANG HARUS DIBAYAR</td><td>${fmtRp(T.addFee1)}</td><td>${fmtRp(T.addFee2)}</td><td>${fmtRp(T.nextDep)}</td><td>${fmtRp(T.grand)}</td></tr></tbody></table></div></div>`
+    : `<div class="grid grid-4">
+      <div class="stat tint-blue"><div class="lbl">ADDITIONAL FEE 1 (Sesi Tambahan)</div><div class="val">${fmtRp(x0.addFee1)}</div><div class="hint">${fmtNum(x0.extraMin)} menit tambahan</div></div>
+      <div class="stat tint-amber"><div class="lbl">ADDITIONAL FEE 2 (Manual)</div><div class="val">${fmtRp(x0.addFee2)}</div><div class="hint">${x0.addFee2Note?esc(x0.addFee2Note):'-'}</div></div>
+      <div class="stat tint-green"><div class="lbl">DEPOSIT BULAN DEPAN</div><div class="val">${fmtRp(x0.nextDep)}</div><div class="hint">${next(x0)}</div></div>
+      <div class="stat tint-purple"><div class="lbl">TOTAL YANG HARUS DIBAYAR</div><div class="val">${fmtRp(x0.grand)}</div><div class="hint">Fee1 + Fee2 + Deposit depan</div></div></div>`;
+  buildWa(X,T,period);
 }
 
 /* ===== LAPORAN TENTOR ===== */
@@ -1267,27 +1501,31 @@ async function renderLapTentor(){
 
 /* ---- WA composer ---- */
 let WA_TEXT='',WA_NUM='';
-function buildWa(cls,x){
-  const nm=CUR.nama.split(' ')[0];
+function buildWa(X,T,period){
+  const nm=CUR.nama.split(' ')[0], multi=X.length>1;
   const g=document.getElementById('waGreet').value;
-  const nextMeets=x.pay?(Number(x.pay.next_meetings)||0):0;
-  const lines=[];
-  lines.push(`${g}, ${nm}'s parents 😊`,'',`Berikut laporan kelas ${nm} untuk bulan ${x.periodName} di Little Star Course.`,'');
-  lines.push(`📅 Total pertemuan bulan ini: ${cls.length} kali`);
-  if(x.extraMin) lines.push(`⏱️ Tambahan durasi: ${fmtNum(x.extraMin)} menit`);
-  if(x.base) lines.push(`💳 Deposit bulan ini: ${x.meets}× meeting = ${fmtRp(x.base)}`);
-  lines.push('');
-  if(x.addFee1) lines.push(`➕ Additional fee 1 (sesi tambahan): ${fmtRp(x.addFee1)}`);
-  if(x.addFee2) lines.push(`➕ Additional fee 2${x.addFee2Note?` (${x.addFee2Note})`:''}: ${fmtRp(x.addFee2)}`);
-  if(x.nextDep) lines.push(`📅 Deposit bulan depan: ${nextMeets}× meeting = ${fmtRp(x.nextDep)}`);
-  lines.push('',`🧾 *Total yang harus dibayar: ${fmtRp(x.grandBill)}*`,'');
+  const when=period===monName(REP_MONTH)?' bulan ini':'';
+  const lines=[`${g}, ${nm}'s parents 😊`,'',`Berikut laporan kelas ${nm} untuk bulan ${period} di Little Star Course.`,''];
+  X.forEach(x=>{
+    if(multi) lines.push(`📘 *${x.label}*`);
+    lines.push(`📅 Total pertemuan${when}: ${x.picked.length} kali`);
+    if(x.extraMin) lines.push(`⏱️ Tambahan durasi: ${fmtNum(x.extraMin)} menit`);
+    if(x.base) lines.push(`💳 Deposit bulan ini: ${x.meets}× meeting = ${fmtRp(x.base)}`);
+    if(!multi) lines.push('');
+    if(x.addFee1) lines.push(`➕ Additional fee 1 (sesi tambahan): ${fmtRp(x.addFee1)}`);
+    if(x.addFee2) lines.push(`➕ Additional fee 2${x.addFee2Note?` (${x.addFee2Note})`:''}: ${fmtRp(x.addFee2)}`);
+    if(x.nextDep) lines.push(`📅 Deposit bulan depan: ${x.nextMeets}× meeting @ ${fmtRp(x.nextPrice)} = ${fmtRp(x.nextDep)}`);
+    if(multi) lines.push(`Subtotal ${x.label}: ${fmtRp(x.grand)}`);
+    lines.push('');
+  });
+  lines.push(`🧾 *Total yang harus dibayar: ${fmtRp(T.grand)}*`,'');
   lines.push('Terima kasih atas kepercayaannya kepada Little Star Course 🙏',`Semoga ${nm} terus semangat belajarnya!`,'','Salam hangat,','Little Star Course ⭐');
   WA_TEXT=lines.join('\n');
   WA_NUM=(CUR.wa_ortu||'').replace(/[^0-9]/g,'').replace(/^0/,'62');
   document.getElementById('waMsg').textContent=WA_TEXT;
-  document.getElementById('waTotal').textContent=fmtRp(x.grandBill);
+  document.getElementById('waTotal').textContent=fmtRp(T.grand);
 }
-document.getElementById('waGreet').onchange=()=>{if(CUR)openReport(CUR.id);};
+document.getElementById('waGreet').onchange=renderReport;   // centang & gabungan akun tetap
 function sendWa(){window.open(`https://wa.me/${WA_NUM}?text=${encodeURIComponent(WA_TEXT)}`,'_blank');}
 function copyWa(){navigator.clipboard.writeText(WA_TEXT).then(()=>toast('Pesan disalin','ok'));}
 boot();

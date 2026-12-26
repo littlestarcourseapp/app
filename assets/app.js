@@ -66,6 +66,24 @@ function longToday(){
   return `${days[d.getDay()]}, ${d.getDate()} ${mon[d.getMonth()]} ${d.getFullYear()}`;
 }
 function timeRange(s,e){ if(!s) return '-'; return e? `${s} - ${e}` : `${s} - …`; }
+/* ---- Gabungkan pembayaran satu bulan (bisa dicicil beberapa kali) ----
+   Meeting & nominal deposit dijumlah. Data penagihan (carry, fee 2, deposit bulan depan)
+   diambil dari record yang penagihannya sudah disimpan, supaya cicilan tidak terhitung dobel. */
+const isBilled = p => p.extra_minutes!=null && p.extra_minutes!=='';
+function aggPays(list){
+  if(!list||!list.length) return null;
+  const rows=[...list].sort((a,b)=>String(a.pay_date||'').localeCompare(String(b.pay_date||'')));
+  const n=(r,f)=>Number(r[f])||0, sum=(rs,f)=>rs.reduce((t,r)=>t+n(r,f),0);
+  const billed=rows.filter(isBilled), bill=billed.length?billed:rows;
+  const price=n(rows[0],'price_per_meet'), nm=sum(bill,'next_meetings'), nd=sum(bill,'next_deposit');
+  return {month:rows[0].month, duration:n(rows[0],'duration')||90, price_per_meet:price,
+    meetings:sum(rows,'meetings'), deposit_total:rows.reduce((t,r)=>t+(n(r,'deposit_total')||n(r,'price_per_meet')*n(r,'meetings')),0),
+    pay_dates:rows.map(r=>r.pay_date).filter(Boolean),
+    carry_in:Math.max(0,...bill.map(r=>n(r,'carry_in'))), extra_minutes:sum(bill,'extra_minutes'),
+    add_fee2:sum(bill,'add_fee2'), add_fee2_note:bill.map(r=>r.add_fee2_note).filter(Boolean).join(' · '),
+    next_known:bill.some(r=>r.next_meetings!=null&&r.next_meetings!==''),
+    next_meetings:nm, next_deposit:nd, next_price:nm>0?Math.round(nd/nm):price};
+}
 function durMin(s,e){
   if(!s||!e) return null;
   const [sh,sm]=s.split(':').map(Number),[eh,em]=e.split(':').map(Number);
@@ -86,7 +104,7 @@ function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'
 // Render multi-line text (preserve Enter / line breaks) in a table cell
 function multiline(s){ return (s && String(s).trim()) ? `<span style="white-space:pre-line">${esc(s)}</span>` : '<span class="muted">-</span>'; }
 // Render a documentation photo cell: real thumbnail if it's an image, else dash
-function docCell(u){ return (u && (String(u).startsWith('data:')||String(u).startsWith('http'))) ? `<img src="${u}" class="thumb docthumb" style="cursor:zoom-in" alt="foto">` : '<span class="muted">-</span>'; }
+function docCell(u){ return (u && (String(u).startsWith('data:')||String(u).startsWith('http'))) ? `<img src="${u}" class="thumb docthumb" loading="lazy" decoding="async" style="cursor:zoom-in" alt="foto">` : '<span class="muted">-</span>'; }
 // Click any .docthumb to view it larger
 document.addEventListener('click',e=>{ if(e.target && e.target.classList && e.target.classList.contains('docthumb')) viewImg(e.target.src); });
 function viewImg(src){
@@ -117,6 +135,40 @@ function resizeImageToDataURL(file){
     };
     img.onerror=reject; img.src=url;
   });
+}
+
+// Kompres gambar → data-URL JPEG (sisi terpanjang maks maxDim px)
+function compressImage(file,maxDim=1600,q=0.72){
+  return new Promise((resolve,reject)=>{
+    const img=new Image(), url=URL.createObjectURL(file);
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      const s=Math.min(1,maxDim/Math.max(img.width,img.height));
+      const w=Math.max(1,Math.round(img.width*s)), h=Math.max(1,Math.round(img.height*s));
+      const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+      const ctx=cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0,w,h);
+      resolve(cv.toDataURL('image/jpeg',q));
+    };
+    img.onerror=()=>{ URL.revokeObjectURL(url); reject(new Error('Gambar tidak bisa dibaca')); };
+    img.src=url;
+  });
+}
+const MAX_UPLOAD_MB=5;
+function isImageFile(f){ return /^image\/(jpe?g|png|webp)$/i.test(f.type||'')||/\.(jpe?g|png|webp)$/i.test(f.name||''); }
+// Cek ukuran SEBELUM upload: gambar selalu boleh (nanti dikompres), file lain maks MAX_UPLOAD_MB
+function uploadSizeError(f){
+  if(isImageFile(f) || f.size<=MAX_UPLOAD_MB*1048576) return '';
+  return `"${f.name}" terlalu besar (${(f.size/1048576).toFixed(1)} MB). Maksimal ${MAX_UPLOAD_MB} MB — kecilkan dulu, misalnya di ilovepdf.com/compress_pdf`;
+}
+// Siapkan file untuk upload: gambar dikompres (pakai yang lebih kecil), file lain apa adanya
+async function prepareUpload(f){
+  if(isImageFile(f)){
+    try{
+      const b64=await compressImage(f);
+      if(b64.length*0.75 < f.size) return {b64, name:(f.name||'gambar').replace(/\.[^.]+$/,'')+'.jpg'};
+    }catch(e){ /* gagal kompres → upload file asli */ }
+  }
+  return {b64:await fileToBase64(f), name:f.name};
 }
 
 /* ---- Modal helpers ----------------------------------------- */
@@ -194,6 +246,10 @@ const SCRIPT_API = {
   saveTutorBonus:(d)   => SCRIPT_API._post({action:'saveTutorBonus',...d}),
 
   uploadFile  : (base64,filename) => SCRIPT_API._post({action:'uploadFile',base64,filename}),
+  listMaterials  : () => Promise.reject(new Error('Fitur ini hanya untuk Supabase')),
+  deleteMaterials: () => Promise.reject(new Error('Fitur ini hanya untuk Supabase')),
+  listBase64Docs : () => Promise.resolve([]),
+  migrateDocPhotos:() => Promise.reject(new Error('Fitur ini hanya untuk Supabase')),
 };
 
 /* ============================================================
@@ -360,6 +416,69 @@ const SB_API = {
     }
     const url=`${(SUPABASE_URL||'').replace(/\/$/,'')}/storage/v1/object/public/${bucket}/${path}`;
     return {url,view:url,name:filename};
+  },
+  // ---- Kelola file materi (bucket 'materials') ----
+  async listMaterials(){
+    const base=`${(SUPABASE_URL||'').replace(/\/$/,'')}/storage/v1/object/list/materials`;
+    const headers={apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'};
+    const out=[]; let offset=0;
+    for(;;){
+      const res=await fetch(base,{method:'POST',headers,body:JSON.stringify({prefix:'',limit:1000,offset,sortBy:{column:'created_at',order:'asc'}})});
+      const t=await res.text();
+      if(!res.ok) throw new Error(res.status===402?'Storage sedang dikunci Supabase (kuota penuh).':('Gagal memuat daftar file: '+(t||'HTTP '+res.status)));
+      const rows=JSON.parse(t||'[]');
+      out.push(...rows.filter(r=>r.id));            // baris folder tidak punya id
+      if(rows.length<1000) break; offset+=1000;
+    }
+    return out.map(r=>({name:r.name,created_at:r.created_at,size:Number((r.metadata||{}).size)||0}));
+  },
+  async deleteMaterials(names){
+    const base=`${(SUPABASE_URL||'').replace(/\/$/,'')}/storage/v1/object/materials`;
+    const headers={apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'};
+    let done=0;
+    for(let i=0;i<names.length;i+=100){
+      const chunk=names.slice(i,i+100);
+      const res=await fetch(base,{method:'DELETE',headers,body:JSON.stringify({prefixes:chunk})});
+      if(!res.ok){ const t=await res.text().catch(()=> ''); throw new Error(`Gagal hapus (sudah terhapus ${done} file): `+(t||'HTTP '+res.status)); }
+      done+=chunk.length;
+    }
+    // bersihkan link mati di data kelas
+    const gone=new Set(names);
+    const rows=await SB.req('classes?select=id,material_url&material_url=not.is.null');
+    for(const c of rows){
+      const parts=String(c.material_url||'').split('|').filter(Boolean);
+      const keep=parts.filter(u=>!gone.has(decodeURIComponent(u.split('?')[0].split('/').pop())));
+      if(keep.length!==parts.length)
+        await SB.req('classes?id=eq.'+SB.enc(c.id),{method:'PATCH',body:{material_url:keep.join('|')},prefer:'return=minimal',isWrite:true});
+    }
+    // foto dokumentasi yang filenya ikut terhapus → kosongkan
+    const drows=await SB.req('classes?select=id,doc_url&doc_url=like.http*');
+    for(const c of drows){
+      const fn=decodeURIComponent(String(c.doc_url).split('?')[0].split('/').pop());
+      if(gone.has(fn))
+        await SB.req('classes?id=eq.'+SB.enc(c.id),{method:'PATCH',body:{doc_url:''},prefer:'return=minimal',isWrite:true});
+    }
+    return {deleted:done};
+  },
+  // ---- Foto dokumentasi lama (base64 di tabel) → pindahkan ke Storage ----
+  listBase64Docs:()=> SB.req('classes?select=id&doc_url=like.data:*'),
+  async migrateDocPhotos(onProg){
+    const ids=await SB.req('classes?select=id&doc_url=like.data:*');
+    let moved=0, failed=0;
+    for(let i=0;i<ids.length;i++){
+      const id=ids[i].id;
+      try{
+        const r=await SB.req('classes?select=doc_url&id=eq.'+SB.enc(id));   // ambil satu per satu (ringan)
+        const b64=r[0]&&r[0].doc_url;
+        if(b64 && String(b64).startsWith('data:')){
+          const up=await SB_API.uploadFile(b64,'doc_'+id+'.jpg');
+          await SB.req('classes?id=eq.'+SB.enc(id),{method:'PATCH',body:{doc_url:up.url},prefer:'return=minimal',isWrite:true});
+          moved++;
+        }
+      }catch(e){ failed++; }
+      if(onProg) onProg(i+1,ids.length);
+    }
+    return {moved,failed,total:ids.length};
   },
 };
 // data URL (base64) → Blob untuk upload ke Storage
